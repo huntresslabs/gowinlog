@@ -134,6 +134,49 @@ func TestXmlRenderMatchesOurs(t *T) {
 	assertEqual(event.Created.UTC(), eventXml.System.TimeCreated.SystemTime.UTC(), t)
 }
 
+func TestConvertEventOpensPublisherOnlyForLocalizedFields(t *T) {
+	testEvent, err := getTestEventHandle()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer CloseEventHandle(uint64(testEvent))
+
+	opens := 0
+	defer func(orig func(EvtVariant) (PublisherHandle, error)) { openPublisherHandle = orig }(openPublisherHandle)
+	openPublisherHandle = func(fields EvtVariant) (PublisherHandle, error) {
+		opens++
+		return GetEventPublisherHandle(fields)
+	}
+
+	logWatcher, err := NewWinLogWatcher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logWatcher.Shutdown()
+
+	// NewWinLogWatcher leaves every localized field off.
+	event, err := logWatcher.convertEvent(testEvent, SUBSCRIBED_CHANNEL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(opens, 0, t)
+	assertEqual(event.PublisherHandleErr, nil, t)
+	assertEqual(event.Msg, "", t)
+	if event.ProviderName == "" || event.EventId == 0 && event.RecordId == 0 {
+		t.Fatalf("system fields not rendered: %+v", event)
+	}
+
+	logWatcher.RenderMessage = true
+	event, err = logWatcher.convertEvent(testEvent, SUBSCRIBED_CHANNEL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(opens, 1, t)
+	if event.Msg == "" && event.PublisherHandleErr == nil {
+		t.Fatal("RenderMessage set but no message rendered")
+	}
+}
+
 func BenchmarkXmlDecode(b *B) {
 	testEvent, err := getTestEventHandle()
 	if err != nil {

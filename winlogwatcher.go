@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+// openPublisherHandle opens the event's publisher metadata. It is a variable so tests can
+// observe whether convertEvent opens it.
+var openPublisherHandle = GetEventPublisherHandle
+
 /* WinLogWatcher encompasses the overall functionality, eventlog subscriptions etc. */
 
 // Event Channel for receiving events
@@ -173,9 +177,12 @@ func (self *WinLogWatcher) convertEvent(handle EventHandle, subscribedChannel st
 		version, _ = renderedFields.Uint(EvtSystemVersion)
 		created, _ = renderedFields.FileTime(EvtSystemTimeCreated)
 
-		// Render localized fields
-		publisherHandle, publisherHandleErr = GetEventPublisherHandle(renderedFields)
-		if publisherHandleErr == nil {
+		// Render localized fields. Opening the publisher metadata for every event costs
+		// measurable Event Log service CPU, so skip it unless a localized field is wanted.
+		if self.rendersLocalizedFields() {
+			publisherHandle, publisherHandleErr = openPublisherHandle(renderedFields)
+		}
+		if publisherHandle != 0 && publisherHandleErr == nil {
 
 			if self.RenderKeywords {
 				keywordsText, _ = FormatMessage(publisherHandle, handle, EvtFormatMessageKeyword)
@@ -244,6 +251,13 @@ func (self *WinLogWatcher) convertEvent(handle EventHandle, subscribedChannel st
 		SubscribedChannel: subscribedChannel,
 	}
 	return &event, nil
+}
+
+// rendersLocalizedFields reports whether any localized field, which needs the publisher
+// metadata, is enabled.
+func (self *WinLogWatcher) rendersLocalizedFields() bool {
+	return self.RenderKeywords || self.RenderMessage || self.RenderLevel || self.RenderTask ||
+		self.RenderProvider || self.RenderOpcode || self.RenderChannel || self.RenderId
 }
 
 /* Publish a new event */
