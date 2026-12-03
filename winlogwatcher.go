@@ -253,8 +253,6 @@ func (self *WinLogWatcher) convertEvent(handle EventHandle, subscribedChannel st
 	return &event, nil
 }
 
-// rendersLocalizedFields reports whether any localized field, which needs the publisher
-// metadata, is enabled.
 func (self *WinLogWatcher) rendersLocalizedFields() bool {
 	return self.RenderKeywords || self.RenderMessage || self.RenderLevel || self.RenderTask ||
 		self.RenderProvider || self.RenderOpcode || self.RenderChannel || self.RenderId
